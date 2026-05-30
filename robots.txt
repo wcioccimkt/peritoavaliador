@@ -1,4 +1,10 @@
 # by Mkt Digital(C)- 2024
+
 User-agent: Googlebot
 allow: /
 
+User-agent: ChatGPT-User
+allow: /
+
+
+Sitempas: https://avaliacaodeimoveis.vercel.app/sitemap.xml
