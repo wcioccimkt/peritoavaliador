@@ -30,6 +30,12 @@
     .consent { font-size: .9rem; }
     .consent input { width: auto; margin-right: .4rem; }
     .hidden { display: none; }
+    .topbar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+              gap: .4rem 1.5rem; padding: 1rem 0; margin-bottom: 1.5rem; border-bottom: 1px solid #3a3f4b; }
+    .brand { margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: .01em; }
+    .brand a { color: inherit; text-decoration: none; }
+    .brand span { font-weight: 400; opacity: .85; }
+    .topbar .tel { font-size: .95rem; }
     details { margin-bottom: .6rem; }
     summary { cursor: pointer; font-weight: 600; }
     @media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
@@ -113,6 +119,11 @@
   <noscript>
     <img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=240856233625747&ev=PageView&noscript=1">
   </noscript>
+
+  <header class="topbar">
+    <p class="brand"><a href="/">Washington Ciocci <span>– Perito Avaliador de Imóveis</span></a></p>
+    <span class="tel">CNAI 15.541</span>
+  </header>
 
   <main>
     <section class="hero">
@@ -221,7 +232,7 @@
 
   <footer>
     <small>
-      © 2026 Washington Ciocci, CNAI 15.541. Todos os direitos reservados.
+      © 2026 Washington Ciocci - CNAI 15.541. Todos os direitos reservados.
       <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>
     </small>
   </footer>
