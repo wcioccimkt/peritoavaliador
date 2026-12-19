@@ -248,6 +248,59 @@
     </small>
   </footer>
 
+  <!-- Alerta no Telegram: avisa o Washington quando alguém envia o
+       formulário ou clica num botão de WhatsApp. Não interfere no envio
+       do formulário nem nas tags de anúncio. -->
+  <script>
+    (function () {
+      var ALERTA_URL = 'https://alerta-wluizimoveis.clarinsantista.workers.dev/alerta';
+      function enviarAlerta(dados) {
+        try {
+          var corpo = JSON.stringify(dados);
+          if (navigator.sendBeacon &&
+              navigator.sendBeacon(ALERTA_URL, new Blob([corpo], { type: 'text/plain' }))) {
+            return;
+          }
+          fetch(ALERTA_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: corpo,
+            keepalive: true
+          }).catch(function () {});
+        } catch (e) { /* alerta é acessório: nunca trava a página */ }
+      }
+
+      var formulario = document.querySelector('form[action*="web3forms"]');
+      if (formulario) {
+        formulario.addEventListener('submit', function () {
+          var campo = function (nome) {
+            var el = formulario.elements[nome];
+            return el ? el.value : '';
+          };
+          enviarAlerta({
+            tipo: 'formulario',
+            nome: campo('nome'),
+            telefone: campo('phone'),
+            email: campo('email'),
+            mensagem: campo('mensagem') || campo('message'),
+            botcheck: formulario.elements['botcheck']
+              ? formulario.elements['botcheck'].checked
+              : false
+          });
+        });
+      }
+
+      document.querySelectorAll('a[href*="wa.me"]').forEach(function (botao) {
+        botao.addEventListener('click', function () {
+          enviarAlerta({
+            tipo: 'whatsapp',
+            botao: (botao.textContent || '').trim()
+          });
+        });
+      });
+    })();
+  </script>
+
   <script src="//code.jivosite.com/widget/k2VgwHdW48" async></script>
 </body>
 </html>
