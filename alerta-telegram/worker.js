@@ -1,12 +1,15 @@
-// Alerta no Telegram para a página wluizimoveis.com.br
+// Alerta no Telegram e por e-mail para a página wluizimoveis.com.br
 // Worker: alerta-wluizimoveis (Cloudflare, plano gratuito)
 //
 // Como funciona:
 // - A página envia POST /alerta com { tipo: "formulario" | "whatsapp", ... }
-// - Este Worker manda a mensagem para o Telegram do Washington via Bot API.
+// - Este Worker avisa nos DOIS canais: Telegram (Bot API) e e-mail
+//   (Resend, para contato@wluizimoveis.com.br).
 //
 // Configuração (uma única vez, pelo painel da Cloudflare):
 // - Segredo TELEGRAM_BOT_TOKEN: token do robô do BotFather (colado pelo dono).
+// - Segredo RESEND_API_KEY: chave de envio do Resend (colada pelo dono;
+//   pode ser uma chave nova, só para este alerta, sem mexer na do Mailflare).
 // - Variável TELEGRAM_USERNAME: usuário do Telegram que recebe (sem @).
 // - Variável TELEGRAM_CHAT_ID: opcional. Se vazia, o Worker descobre o chat
 //   na primeira vez (o dono manda /start para o robô) e guarda no KV.
@@ -124,6 +127,89 @@ function montarMensagem(dados) {
   return linhas.join("\n");
 }
 
+// --- Canal e-mail (Resend) -------------------------------------------------
+
+const EMAIL_DESTINO = "contato@wluizimoveis.com.br";
+const EMAIL_REMETENTE = "Alerta do site <alerta@wluizimoveis.com.br>";
+
+function montarEmail(dados) {
+  if (dados.tipo === "whatsapp") {
+    const botao = limpar(dados.botao, 80);
+    const texto =
+      "Alguém clicou num botão de WhatsApp do site wluizimoveis.com.br.\n" +
+      (botao ? `Botão: ${botao}\n` : "") +
+      "Se a pessoa mandar a mensagem, ela aparece no seu WhatsApp.";
+    return {
+      assunto: "Clique no WhatsApp — site wluizimoveis.com.br",
+      texto,
+      html:
+        "<p>💬 <b>Clique no WhatsApp</b> — site wluizimoveis.com.br</p>" +
+        (botao ? `<p>Botão: ${escaparHtml(botao)}</p>` : "") +
+        "<p>Se a pessoa mandar a mensagem, ela aparece no seu WhatsApp.</p>",
+    };
+  }
+  const nome = limpar(dados.nome, 120);
+  const telefone = limpar(dados.telefone, 40);
+  const email = limpar(dados.email, 120);
+  const mensagem = limpar(dados.mensagem, 1000);
+  const linhas = ["Novo contato pelo formulário do site wluizimoveis.com.br", ""];
+  if (nome) linhas.push(`Nome: ${nome}`);
+  if (telefone) linhas.push(`WhatsApp: ${telefone}`);
+  if (email) linhas.push(`E-mail: ${email}`);
+  if (mensagem) linhas.push(`Mensagem: ${mensagem}`);
+  const htmlLinhas = ["<p>🔔 <b>Novo contato pelo formulário</b> — site wluizimoveis.com.br</p>"];
+  if (nome) htmlLinhas.push(`<p>Nome: ${escaparHtml(nome)}</p>`);
+  if (telefone) htmlLinhas.push(`<p>WhatsApp: ${escaparHtml(telefone)}</p>`);
+  if (email) htmlLinhas.push(`<p>E-mail: ${escaparHtml(email)}</p>`);
+  if (mensagem) htmlLinhas.push(`<p>Mensagem: ${escaparHtml(mensagem)}</p>`);
+  return {
+    assunto: `Novo contato pelo site${nome ? `: ${nome}` : ""} — wluizimoveis.com.br`,
+    texto: linhas.join("\n"),
+    html: htmlLinhas.join("\n"),
+    responderPara: email || undefined,
+  };
+}
+
+async function enviarEmail(env, dados) {
+  if (!env.RESEND_API_KEY) return "nao_configurado";
+  const email = montarEmail(dados);
+  const corpo = {
+    from: EMAIL_REMETENTE,
+    to: [EMAIL_DESTINO],
+    subject: email.assunto,
+    text: email.texto,
+    html: email.html,
+  };
+  if (email.responderPara) corpo.reply_to = email.responderPara;
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${env.RESEND_API_KEY}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(corpo),
+    });
+    return r.ok ? "enviado" : "falhou";
+  } catch {
+    return "falhou";
+  }
+}
+
+async function enviarTelegram(env, dados) {
+  if (!env.TELEGRAM_BOT_TOKEN) return "nao_configurado";
+  const chatId =
+    limpar(env.TELEGRAM_CHAT_ID, 32) || (await descobrirChatId(env));
+  if (!chatId) return "chat_nao_descoberto";
+  const envio = await telegram(env, "sendMessage", {
+    chat_id: chatId,
+    text: montarMensagem(dados),
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+  });
+  return envio.ok ? "enviado" : "falhou";
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -135,8 +221,9 @@ export default {
         {
           ok: true,
           servico: "alerta-wluizimoveis",
-          token_configurado: Boolean(env.TELEGRAM_BOT_TOKEN),
-          chat_configurado: Boolean(limpar(env.TELEGRAM_CHAT_ID, 32) || chatGuardado),
+          telegram_token_configurado: Boolean(env.TELEGRAM_BOT_TOKEN),
+          telegram_chat_configurado: Boolean(limpar(env.TELEGRAM_CHAT_ID, 32) || chatGuardado),
+          email_configurado: Boolean(env.RESEND_API_KEY),
         },
         200,
         origem,
@@ -188,26 +275,21 @@ export default {
       return respostaJson({ ok: false, erro: "muitos_alertas" }, 429, origem);
     }
 
-    if (!env.TELEGRAM_BOT_TOKEN) {
-      return respostaJson({ ok: false, erro: "token_nao_configurado" }, 503, origem);
-    }
-
-    const chatId =
-      limpar(env.TELEGRAM_CHAT_ID, 32) || (await descobrirChatId(env));
-    if (!chatId) {
-      return respostaJson({ ok: false, erro: "chat_nao_descoberto" }, 503, origem);
-    }
-
-    const envio = await telegram(env, "sendMessage", {
-      chat_id: chatId,
-      text: montarMensagem(dados),
-      parse_mode: "HTML",
-      disable_web_page_preview: true,
-    });
-
-    if (!envio.ok) {
-      return respostaJson({ ok: false, erro: "falha_no_telegram" }, 502, origem);
-    }
-    return respostaJson({ ok: true }, 200, origem);
+    // Avisa nos dois canais; basta um funcionar para o alerta valer.
+    const [telegramResultado, emailResultado] = await Promise.all([
+      enviarTelegram(env, dados),
+      enviarEmail(env, dados),
+    ]);
+    const algumEnviou =
+      telegramResultado === "enviado" || emailResultado === "enviado";
+    return respostaJson(
+      {
+        ok: algumEnviou,
+        telegram: telegramResultado,
+        email: emailResultado,
+      },
+      algumEnviou ? 200 : 503,
+      origem,
+    );
   },
 };
