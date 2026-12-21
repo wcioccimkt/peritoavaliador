@@ -1,0 +1,32 @@
+{
+  "name": "Washington Ciocci — Avaliação de Imóveis",
+  "short_name": "W. Ciocci",
+  "description": "Laudo de avaliação de imóveis (PTAM) em Santos conforme ABNT NBR 14.653. CNAI 15.541 e CRECI 114201.",
+  "lang": "pt-BR",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#202b38",
+  "theme_color": "#202b38",
+  "icons": [
+    {
+      "src": "https://seolivre.com.br/icons/wluiz-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://seolivre.com.br/icons/wluiz-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://seolivre.com.br/icons/wluiz-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
